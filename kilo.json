@@ -1,0 +1,19 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "model": "ollama/qwen3-coder-32k:latest",
+  "default_agent": "code",
+  "instructions": ["AGENTS.md", "CONVENTIONS.md"],
+  "permission": {
+    "bash": "ask",
+    "edit": {
+      "src/**": "allow",
+      "packaging/**": "allow",
+      "tests/**": "allow",
+      "*.lock": "deny",
+      "*": "ask"
+    },
+    "read": "allow",
+    "webfetch": "allow",
+    "websearch": "allow"
+  }
+}

@@ -1,0 +1,32 @@
+# LLMStats dependency lockfile.
+#
+# This file pins all transitive runtime dependencies so that `make audit`
+# can check a fully-resolved set of packages against known-vulnerability
+# databases (requirement 6: periodic vulnerability check).
+#
+# Regenerate with:
+#   make lock
+# which runs pip-tools to produce this file from pyproject.toml.
+#
+# Audit with:
+#   make audit          # audit the installed environment
+#   make audit-lock     # audit this lockfile
+
+anyio==4.16.0
+certifi==2026.10.23
+fastapi==0.162.0
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.20
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+pydantic==2.14.2
+pydantic-core==2.50.2
+rich==15.0.0
+sniffio==1.3.1
+starlette==1.10.0
+typing-extensions==4.16.0
+uvicorn==0.54.0
+uvloop==0.23.0; platform_system == "Linux"
+websockets==14.2

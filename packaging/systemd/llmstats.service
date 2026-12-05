@@ -1,0 +1,19 @@
+[Unit]
+Description=LLMStats Ollama Monitor & Proxy
+Documentation=https://github.com/llmstats/llmstats
+After=network.target ollama.service
+Wants=ollama.service
+
+[Service]
+Type=simple
+User=llmstats
+Group=llmstats
+Environment=LLMSTATS_HOME=/var/lib/llmstats
+Environment=LLMSTATS_LOG=/var/log/llmstats
+ExecStart=/opt/llmstats/bin/llmstats-daemon
+Restart=always
+RestartSec=5
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

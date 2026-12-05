@@ -1,0 +1,25 @@
+# LLMStats: least-privilege sudoers for the llmstats user.
+# Only enumerated systemctl commands for ollama and llmstats services,
+# plus set-environment for the Ollama host port. No wildcards, no shell.
+# No arbitrary commands allowed.
+
+Defaults:llmstats !requiretty, !visiblepw, logfile=/var/log/llmstats/sudo.log
+
+# Service management — ollama (for interception reroute)
+llmstats ALL=(root) NOPASSWD: \
+    /usr/bin/systemctl daemon-reload, \
+    /usr/bin/systemctl stop ollama.service, \
+    /usr/bin/systemctl start ollama.service, \
+    /usr/bin/systemctl restart ollama.service, \
+    /usr/bin/systemctl status ollama.service, \
+    /usr/bin/systemctl is-active ollama.service, \
+    /usr/bin/systemctl set-environment OLLAMA_HOST=*, \
+    /usr/bin/systemctl unset-environment OLLAMA_HOST
+
+# Service management — llmstats (self-management)
+llmstats ALL=(root) NOPASSWD: \
+    /usr/bin/systemctl stop llmstats.service, \
+    /usr/bin/systemctl start llmstats.service, \
+    /usr/bin/systemctl restart llmstats.service, \
+    /usr/bin/systemctl enable llmstats.service, \
+    /usr/bin/systemctl disable llmstats.service

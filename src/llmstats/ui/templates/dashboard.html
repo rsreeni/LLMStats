@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+  :root { --bg:#f5f5f5; --card:#fff; --text:#1a1a1a; --muted:#666; --accent:#2563eb; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+         margin: 0; background: var(--bg); color: var(--text); }
+  header { background: var(--accent); color:#fff; padding: 1rem 2rem; }
+  header h1 { margin: 0; font-size: 1.4rem; }
+  main { max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+  .card { background: var(--card); border-radius: 8px; padding: 1.2rem;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .card h2 { margin: 0 0 0.5rem; font-size: 0.85rem; text-transform: uppercase;
+              color: var(--muted); letter-spacing: 0.04em; }
+  .card .value { font-size: 1.8rem; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; background: var(--card);
+          border-radius: 8px; overflow: hidden; margin: 1rem 0;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  th, td { padding: 0.6rem 0.8rem; text-align: left; border-bottom: 1px solid #eee; }
+  th { background: #fafafa; font-weight: 600; font-size: 0.8rem;
+       text-transform: uppercase; color: var(--muted); letter-spacing: 0.04em; }
+  tr:last-child td { border-bottom: none; }
+  .muted { color: var(--muted); font-size: 0.85rem; }
+  a { color: var(--accent); }
+  button { background: var(--accent); color: white; border: none; padding: 0.5rem 1rem;
+          border-radius: 4px; cursor: pointer; margin-right: 0.5rem; }
+  button:hover { opacity: 0.8; }
+  button.btn-secondary { background: #6c757d; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LLMStats</h1>
+  <span class="muted">Local Ollama usage statistics</span>
+</header>
+<main>
+  <section id="status">
+    <h2>Status</h2>
+    <div class="grid" id="status-cards"></div>
+    <div class="card" style="margin-top:1rem">
+      <h2>Interception</h2>
+      <div id="intercept-state">Loading...</div>
+      <button id="intercept-enable" class="btn">Enable interception</button>
+      <button id="intercept-disable" class="btn btn-secondary">Disable interception</button>
+      <span id="intercept-msg"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Loaded Models</h2>
+    <table id="models"><thead><tr><th>Name</th><th>Context</th><th>Family</th><th>Parameter</th><th>Quantization</th><th>Size</th><th>Runner</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>Processes (current)</h2>
+    <table id="processes"><thead><tr><th>PID</th><th>Host</th><th>Port</th><th>Healthy</th><th>CPU</th><th>Mem</th><th>GPU</th><th>GPU Util</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>Clients</h2>
+    <table id="clients"><thead><tr><th>Client</th><th>Requests</th><th>Tokens</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>Request Summaries</h2>
+    <table id="summaries"><thead><tr><th>When</th><th>Endpoint</th><th>Type</th><th>Client</th><th>Count</th><th>Tokens</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section>
+    <h2>History</h2>
+    <label>Window:
+      <select id="history-window">
+        <option value="6">Last 6 hours</option>
+        <option value="24" selected>Last 24 hours</option>
+        <option value="168">Last 7 days</option>
+      </select>
+    </label>
+    <table id="history-processes"><thead><tr><th>When</th><th>PID</th><th>Healthy</th><th>CPU</th><th>Mem</th><th>GPU</th><th>GPU Util</th></tr></thead><tbody></tbody></table>
+    <table id="history-models"><thead><tr><th>When</th><th>Name</th><th>Context</th><th>Family</th><th>Parameter</th><th>Quant</th><th>Size</th><th>Runner</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<script>
+function fmt(n) { return (n || 0).toLocaleString(); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function loadStatus() {
+  const r = await fetch('/api/status');
+  const s = await r.json();
+  const cards = [
+    ['Healthy Processes', s.healthy_processes],
+    ['Models Loaded', s.models_loaded],
+    ['Clients Seen', s.clients_seen],
+    ['Total Tokens', fmt(s.total_tokens)],
+    ['Interception', s.intercept_enabled ? 'ON' : 'OFF'],
+  ];
+  document.getElementById('status-cards').innerHTML = cards.map(([k,v]) =>
+    `<div class="card"><h2>${esc(k)}</h2><div class="value">${esc(String(v))}</div></div>`
+  ).join('');
+  
+  // Update intercept state
+  document.getElementById('intercept-state').textContent = s.intercept_enabled ? 'Enabled' : 'Disabled';
+}
+
+async function loadTable(id, url, rowFn) {
+  const r = await fetch(url);
+  const data = await r.json();
+  const key = Object.keys(data)[0];
+  const rows = data[key] || [];
+  document.getElementById(id).querySelector('tbody').innerHTML = rows.map(rowFn).join('') || '<tr><td colspan="99" class="muted">No data</td></tr>';
+}
+
+// History API functions
+async function loadHistory() {
+  const window = document.getElementById('history-window').value;
+  const url = `/api/timeline?hours=${window}`;
+  
+  try {
+    const r = await fetch(url);
+    const data = await r.json();
+    
+    // Process history
+    const processRows = data.processes || [];
+    document.getElementById('history-processes').querySelector('tbody').innerHTML = 
+      processRows.map(p => `
+        <tr>
+          <td>${esc(p.observed_at)}</td>
+          <td>${esc(p.pid)}</td>
+          <td>${esc(p.is_healthy ? 'Yes' : 'No')}</td>
+          <td>${fmt(p.cpu_percent || '')}%</td>
+          <td>${fmt(p.mem_mb || '')}MB</td>
+          <td>${esc(p.gpu_name || '')}</td>
+          <td>${fmt(p.gpu_utilization || '')}%</td>
+        </tr>
+      `).join('') || '<tr><td colspan="7" class="muted">No data</td></tr>';
+    
+    // Model history  
+    const modelRows = data.models || [];
+    document.getElementById('history-models').querySelector('tbody').innerHTML = 
+      modelRows.map(m => `
+        <tr>
+          <td>${esc(m.observed_at)}</td>
+          <td>${esc(m.name)}</td>
+          <td>${fmt(m.context_length)}</td>
+          <td>${esc(m.family)}</td>
+          <td>${esc(m.parameter || '')}</td>
+          <td>${esc(m.quantization || '')}</td>
+          <td>${fmt(m.size_bytes)}</td>
+          <td>${esc(m.runner)}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="8" class="muted">No data</td></tr>';
+  } catch (e) {
+    console.error("Error loading history", e);
+  }
+}
+
+// Intercept enable/disable
+async function toggleIntercept(enable) {
+  const msg = document.getElementById('intercept-msg');
+  try {
+    const r = await fetch(`/api/intercept/${enable ? 'enable' : 'disable'}`, { method: 'POST' });
+    const data = await r.json();
+    if (data.status === 'success') {
+      msg.textContent = enable ? 'Interception enabled' : 'Interception disabled';
+      loadStatus();
+      loadHistory();  // Reload history after change
+    } else {
+      msg.textContent = `Error: ${data.error}`;
+    }
+  } catch (e) {
+    console.error("Error toggling interception", e);
+    msg.textContent = "Failed to toggle interception";
+  }
+}
+
+// Setup event listeners
+document.getElementById('intercept-enable').addEventListener('click', () => toggleIntercept(true));
+document.getElementById('intercept-disable').addEventListener('click', () => toggleIntercept(false));
+
+// Auto-refresh history on window change
+document.getElementById('history-window').addEventListener('change', loadHistory);
+
+// Load everything
+loadStatus();
+loadTable('models', '/api/models', m =>
+  `<tr><td>${esc(m.name)}</td><td>${fmt(m.context_length)}</td><td>${esc(m.family)}</td><td>${esc(m.parameter || '')}</td><td>${esc(m.quantization || '')}</td><td>${fmt(m.size_bytes)}</td><td>${esc(m.runner)}</td></tr>`
+);
+loadTable('clients', '/api/clients', c =>
+  `<tr><td>${esc(c.client_ip)}</td><td>${fmt(c.request_count)}</td><td>${fmt(c.total_tokens || '')}</td></tr>`
+);
+loadTable('summaries', '/api/summaries', s =>
+  `<tr><td>${esc(s.observed_at)}</td><td>${esc(s.endpoint)}</td><td>${esc(s.request_type)}</td><td>${esc(s.client_ip)}</td><td>${fmt(s.request_count)}</td><td>${fmt(s.total_tokens)}</td></tr>`
+);
+loadTable('processes', '/api/history/processes', p =>
+  `<tr>
+    <td>${esc(p.pid)}</td>
+    <td>${esc(p.host)}</td>
+    <td>${esc(p.port)}</td>
+    <td>${esc(p.is_healthy ? 'Yes' : 'No')}</td>
+    <td>${fmt(p.cpu_percent || '')}%</td>
+    <td>${fmt(p.mem_mb || '')}MB</td>
+    <td>${esc(p.gpu_name || '')}</td>
+    <td>${fmt(p.gpu_utilization || '')}%</td>
+  </tr>`
+);
+loadHistory(); // Load history on startup
+</script>
+</body>
+</html>
